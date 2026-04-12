@@ -72,8 +72,13 @@ app.get('/flights', async (req, res) => {
 
     res.json({ success: true, count: flights.length, flights });
   } catch (err) {
-    const msg = err.response?.result?.errors?.[0]?.detail || err.message || 'Unknown error';
-    res.status(500).json({ success: false, error: msg });
+    const fullError = err.response?.result || err.response?.data || err.message || 'Unknown error';
+    console.error('Amadeus error:', JSON.stringify(fullError, null, 2));
+    const msg = err.response?.result?.errors?.[0]?.detail
+      || err.response?.result?.errors?.[0]?.title
+      || err.message
+      || 'Unknown error';
+    res.status(500).json({ success: false, error: msg, debug: fullError });
   }
 });
 
