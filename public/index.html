@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LHR → YVR Flight Agent</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111c34;
+      --panel-2: #182443;
+      --text: #e5ecff;
+      --muted: #8fa0c8;
+      --accent: #6ea8ff;
+      --good: #4ade80;
+      --warn: #fbbf24;
+      --bad: #f87171;
+      --border: #233156;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(ellipse at top, #1a2647 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 28px 32px 12px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.2px; }
+    header p { margin: 0; color: var(--muted); font-size: 14px; }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 16px 32px 64px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    form.controls {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(120px, 1fr)) auto;
+      gap: 12px;
+      align-items: end;
+    }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #071022;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      padding: 11px 18px;
+    }
+    button.primary:disabled { opacity: 0.6; cursor: progress; }
+
+    .insights {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+    .metric {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .metric .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+    .metric .value { font-size: 22px; font-weight: 600; margin-top: 4px; }
+    .metric.minimum { border-color: #2f6f4f; }
+    .metric.first .value { color: var(--good); }
+    .metric.medium .value { color: var(--accent); }
+    .metric.third .value { color: var(--warn); }
+    .metric.maximum .value { color: var(--bad); }
+
+    .scale {
+      margin-top: 12px;
+      position: relative;
+      height: 8px;
+      background: linear-gradient(to right, #4ade80, #6ea8ff, #fbbf24, #f87171);
+      border-radius: 999px;
+    }
+    .scale .marker {
+      position: absolute;
+      top: -6px;
+      width: 20px;
+      height: 20px;
+      margin-left: -10px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid #1e293b;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; text-align: left; font-size: 14px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; }
+    tr:last-child td { border-bottom: none; }
+    td.price { font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.good { background: rgba(74,222,128,0.15); color: var(--good); }
+    .badge.ok   { background: rgba(110,168,255,0.15); color: var(--accent); }
+    .badge.warn { background: rgba(251,191,36,0.15); color: var(--warn); }
+    .badge.bad  { background: rgba(248,113,113,0.15); color: var(--bad); }
+
+    .muted { color: var(--muted); }
+    .hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+    .row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .error { color: var(--bad); font-size: 14px; margin-top: 8px; }
+    .hidden { display: none; }
+    @media (max-width: 720px) {
+      form.controls { grid-template-columns: 1fr 1fr; }
+      .insights { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>LHR → YVR Flight Agent</h1>
+    <p>Live Amadeus search with historical fare quartiles and choice-prediction insights.</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <form id="search-form" class="controls">
+        <label>
+          Depart
+          <input type="date" id="date" required />
+        </label>
+        <label>
+          Return <span class="muted">(optional)</span>
+          <input type="date" id="returnDate" />
+        </label>
+        <label>
+          Adults
+          <input type="number" id="adults" min="1" max="9" value="1" />
+        </label>
+        <label>
+          Cabin
+          <select id="cabin">
+            <option value="ECONOMY">Economy</option>
+            <option value="PREMIUM_ECONOMY">Premium Economy</option>
+            <option value="BUSINESS">Business</option>
+            <option value="FIRST">First</option>
+          </select>
+        </label>
+        <label>
+          Currency
+          <input type="text" value="GBP" disabled />
+        </label>
+        <button type="submit" class="primary" id="searchBtn">Search</button>
+      </form>
+      <p class="hint">Earliest selectable date is <span id="minDateLabel"></span>. Vancouver schedules typically open ~11 months out.</p>
+    </section>
+
+    <section class="card" id="insights-card">
+      <div class="row-head">
+        <h2 style="margin:0;font-size:16px;">Historical fare insights</h2>
+        <span class="muted" id="insights-meta"></span>
+      </div>
+      <div id="insights-body" class="muted">Run a search to see fare quartiles for that date.</div>
+    </section>
+
+    <section class="card">
+      <div class="row-head">
+        <h2 style="margin:0;font-size:16px;">Live offers</h2>
+        <span class="muted" id="results-meta"></span>
+      </div>
+      <div id="results-body" class="muted">No results yet.</div>
+      <div id="error" class="error hidden"></div>
+    </section>
+  </main>
+
+  <script>
+    const JULY_FIRST = '2026-07-01';
+
+    const form = document.getElementById('search-form');
+    const dateInput = document.getElementById('date');
+    const returnInput = document.getElementById('returnDate');
+    const adultsInput = document.getElementById('adults');
+    const cabinInput = document.getElementById('cabin');
+    const searchBtn = document.getElementById('searchBtn');
+    const insightsBody = document.getElementById('insights-body');
+    const insightsMeta = document.getElementById('insights-meta');
+    const resultsBody = document.getElementById('results-body');
+    const resultsMeta = document.getElementById('results-meta');
+    const errorEl = document.getElementById('error');
+
+    dateInput.min = JULY_FIRST;
+    returnInput.min = JULY_FIRST;
+    dateInput.value = '2026-07-15';
+    document.getElementById('minDateLabel').textContent = JULY_FIRST;
+
+    function fmtMoney(amount, currency) {
+      if (amount == null) return '—';
+      try {
+        return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency || 'GBP', maximumFractionDigits: 0 }).format(amount);
+      } catch {
+        return `${currency || ''} ${amount}`;
+      }
+    }
+
+    function fmtDuration(iso) {
+      if (!iso) return '';
+      const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?/);
+      if (!m) return iso;
+      const h = m[1] ? `${m[1]}h` : '';
+      const min = m[2] ? ` ${m[2]}m` : '';
+      return (h + min).trim();
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleString('en-GB', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function priceBadge(price, quartiles) {
+      if (!quartiles || !Object.keys(quartiles).length) return '';
+      const p = parseFloat(price);
+      const q1 = quartiles.FIRST ?? quartiles.MINIMUM;
+      const med = quartiles.MEDIUM;
+      const q3 = quartiles.THIRD;
+      if (q1 != null && p <= q1) return '<span class="badge good">Great price</span>';
+      if (med != null && p <= med) return '<span class="badge ok">Below average</span>';
+      if (q3 != null && p <= q3) return '<span class="badge warn">Above average</span>';
+      return '<span class="badge bad">Expensive</span>';
+    }
+
+    function probBadge(prob) {
+      if (prob == null) return '';
+      const pct = Math.round(prob * 100);
+      const cls = prob >= 0.5 ? 'good' : prob >= 0.2 ? 'ok' : 'warn';
+      return `<span class="badge ${cls}" title="Amadeus choice-prediction score">${pct}% likely picked</span>`;
+    }
+
+    function renderInsights(data) {
+      const q = data.quartiles || {};
+      if (!Object.keys(q).length) {
+        insightsBody.className = 'muted';
+        insightsBody.innerHTML = 'No historical pricing data for this route/date (common for dates outside ~6 months).';
+        insightsMeta.textContent = '';
+        return null;
+      }
+      insightsBody.className = '';
+      insightsMeta.textContent = `${data.origin}→${data.destination}  •  ${data.departureDate}`;
+
+      const order = ['MINIMUM','FIRST','MEDIUM','THIRD','MAXIMUM'];
+      const labels = { MINIMUM:'Minimum', FIRST:'25th %ile', MEDIUM:'Median', THIRD:'75th %ile', MAXIMUM:'Maximum' };
+      const cards = order.filter(k => q[k] != null).map(k => `
+        <div class="metric ${k.toLowerCase()}">
+          <div class="label">${labels[k]}</div>
+          <div class="value">${fmtMoney(q[k], data.currency)}</div>
+        </div>
+      `).join('');
+      insightsBody.innerHTML = `<div class="insights">${cards}</div>`;
+      return q;
+    }
+
+    function renderResults(data, quartiles) {
+      if (!data.flights || !data.flights.length) {
+        resultsBody.className = 'muted';
+        resultsBody.textContent = 'No flights found for these dates.';
+        resultsMeta.textContent = '';
+        return;
+      }
+      resultsBody.className = '';
+      resultsMeta.textContent = `${data.count} offers  •  ${data.origin}→${data.destination}`;
+
+      const sorted = [...data.flights].sort((a,b) => parseFloat(a.price) - parseFloat(b.price));
+      const rows = sorted.map(f => `
+        <tr>
+          <td class="price">${fmtMoney(parseFloat(f.price), f.currency)} ${priceBadge(f.price, quartiles)}</td>
+          <td>${f.carriers.join(', ')}<div class="muted" style="font-size:12px">${f.flightNumber}</div></td>
+          <td>${fmtTime(f.departure)}<div class="muted" style="font-size:12px">→ ${fmtTime(f.arrival)}</div></td>
+          <td>${fmtDuration(f.duration)}<div class="muted" style="font-size:12px">${f.stops === 0 ? 'Non-stop' : f.stops + ' stop' + (f.stops>1?'s':'')}</div></td>
+          <td>${f.cabin}</td>
+          <td>${probBadge(f.choiceProbability)}</td>
+        </tr>
+      `).join('');
+
+      resultsBody.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Price</th>
+              <th>Airline</th>
+              <th>Depart → Arrive</th>
+              <th>Duration</th>
+              <th>Cabin</th>
+              <th>Insight</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    async function runSearch(e) {
+      e.preventDefault();
+      errorEl.classList.add('hidden');
+      errorEl.textContent = '';
+      searchBtn.disabled = true;
+      searchBtn.textContent = 'Searching…';
+
+      const date = dateInput.value;
+      const returnDate = returnInput.value;
+      const adults = adultsInput.value || '1';
+      const cabin = cabinInput.value;
+
+      const q = new URLSearchParams({ date, adults, cabin });
+      if (returnDate) q.set('returnDate', returnDate);
+
+      try {
+        const [flightsRes, insightsRes] = await Promise.all([
+          fetch(`/flights?${q.toString()}`).then(r => r.json()),
+          fetch(`/insights?date=${encodeURIComponent(date)}`).then(r => r.json()).catch(() => ({ success: false })),
+        ]);
+
+        let quartiles = null;
+        if (insightsRes.success) {
+          quartiles = renderInsights(insightsRes);
+        } else {
+          insightsBody.className = 'muted';
+          insightsBody.textContent = 'No historical pricing available for this date.';
+          insightsMeta.textContent = '';
+        }
+
+        if (!flightsRes.success) {
+          throw new Error(flightsRes.error || 'Flight search failed');
+        }
+        renderResults(flightsRes, quartiles);
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.classList.remove('hidden');
+      } finally {
+        searchBtn.disabled = false;
+        searchBtn.textContent = 'Search';
+      }
+    }
+
+    form.addEventListener('submit', runSearch);
+  </script>
+</body>
+</html>
